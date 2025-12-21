@@ -6,6 +6,7 @@ from PIL import Image
 import pillow_heif
 import base64
 import io
+import uuid
 
 app = Flask(__name__)
 
@@ -63,6 +64,11 @@ def convert_heic_to_jpeg(image_data):
 # ===============================
 # Fungsi bantu: decode base64 image
 # ===============================
+# HEIC magic byte constants
+HEIC_MAGIC_BYTES_1 = b'\x00\x00\x00\x18'
+HEIC_MAGIC_BYTES_2 = b'ftypheic'
+HEIC_MAGIC_BYTES_3 = b'ftypheix'
+
 def decode_base64_image(base64_string):
     """Decode base64 image string to PIL Image"""
     try:
@@ -73,8 +79,15 @@ def decode_base64_image(base64_string):
         image_data = base64.b64decode(base64_string)
         
         # Check if it's a HEIC file (by checking magic bytes)
-        # HEIC files typically start with specific bytes
-        if image_data[:4] == b'\x00\x00\x00\x18' or image_data[4:12] == b'ftypheic' or image_data[4:12] == b'ftypheix':
+        # HEIC files have specific byte signatures at the start
+        is_heic = False
+        if len(image_data) >= 12:
+            if image_data[:4] == HEIC_MAGIC_BYTES_1 or \
+               image_data[4:12] == HEIC_MAGIC_BYTES_2 or \
+               image_data[4:12] == HEIC_MAGIC_BYTES_3:
+                is_heic = True
+        
+        if is_heic:
             # Convert HEIC to JPEG
             image_data = convert_heic_to_jpeg(io.BytesIO(image_data)).read()
         
@@ -202,28 +215,30 @@ def api_conjunctiva():
         except ValueError as e:
             return jsonify({"error": str(e)}), 400
         
-        # Save image temporarily for prediction
-        temp_filename = "temp_conjunctiva.jpg"
+        # Save image temporarily for prediction with unique filename
+        temp_filename = f"temp_conjunctiva_{uuid.uuid4().hex}.jpg"
         temp_path = os.path.join(app.config["UPLOAD_FOLDER"], temp_filename)
         image.save(temp_path, "JPEG")
         
-        # Run prediction with anedet model
-        results = models["anedet"](temp_path)
-        
-        # Clean up temporary file
-        os.remove(temp_path)
-        
-        # Process results
-        if results and results[0].boxes is not None and len(results[0].boxes) > 0:
-            pred_class = results[0].names[int(results[0].boxes.cls[0])]
-            confidence = float(results[0].boxes.conf[0])
+        try:
+            # Run prediction with anedet model
+            results = models["anedet"](temp_path)
             
-            return jsonify({
-                "verdict": pred_class,
-                "confidence": confidence
-            }), 200
-        else:
-            return jsonify({"error": "No object detected"}), 400
+            # Process results
+            if results and results[0].boxes is not None and len(results[0].boxes) > 0:
+                pred_class = results[0].names[int(results[0].boxes.cls[0])]
+                confidence = float(results[0].boxes.conf[0])
+                
+                return jsonify({
+                    "verdict": pred_class,
+                    "confidence": confidence
+                }), 200
+            else:
+                return jsonify({"error": "No object detected"}), 400
+        finally:
+            # Clean up temporary file
+            if os.path.exists(temp_path):
+                os.remove(temp_path)
             
     except Exception as e:
         return jsonify({"error": f"Prediction error: {str(e)}"}), 500
@@ -256,28 +271,30 @@ def api_tongue():
         except ValueError as e:
             return jsonify({"error": str(e)}), 400
         
-        # Save image temporarily for prediction
-        temp_filename = "temp_tongue.jpg"
+        # Save image temporarily for prediction with unique filename
+        temp_filename = f"temp_tongue_{uuid.uuid4().hex}.jpg"
         temp_path = os.path.join(app.config["UPLOAD_FOLDER"], temp_filename)
         image.save(temp_path, "JPEG")
         
-        # Run prediction with diadet model
-        results = models["diadet"](temp_path)
-        
-        # Clean up temporary file
-        os.remove(temp_path)
-        
-        # Process results
-        if results and results[0].boxes is not None and len(results[0].boxes) > 0:
-            pred_class = results[0].names[int(results[0].boxes.cls[0])]
-            confidence = float(results[0].boxes.conf[0])
+        try:
+            # Run prediction with diadet model
+            results = models["diadet"](temp_path)
             
-            return jsonify({
-                "verdict": pred_class,
-                "confidence": confidence
-            }), 200
-        else:
-            return jsonify({"error": "No object detected"}), 400
+            # Process results
+            if results and results[0].boxes is not None and len(results[0].boxes) > 0:
+                pred_class = results[0].names[int(results[0].boxes.cls[0])]
+                confidence = float(results[0].boxes.conf[0])
+                
+                return jsonify({
+                    "verdict": pred_class,
+                    "confidence": confidence
+                }), 200
+            else:
+                return jsonify({"error": "No object detected"}), 400
+        finally:
+            # Clean up temporary file
+            if os.path.exists(temp_path):
+                os.remove(temp_path)
             
     except Exception as e:
         return jsonify({"error": f"Prediction error: {str(e)}"}), 500
