@@ -81,7 +81,7 @@ def decode_base64_image(base64_string):
         # Check if it's a HEIC file (by checking magic bytes)
         # HEIC files have specific byte signatures at the start
         is_heic = False
-        if len(image_data) >= 12:
+        if len(image_data) >= 16:
             if image_data[:4] == HEIC_MAGIC_BYTES_1 or \
                image_data[4:12] == HEIC_MAGIC_BYTES_2 or \
                image_data[4:12] == HEIC_MAGIC_BYTES_3:
@@ -107,6 +107,17 @@ def authenticate_request(request_data):
     if authkey != API_AUTH_KEY:
         return False, "Invalid authentication key"
     return True, None
+
+# ===============================
+# Fungsi bantu: process prediction results
+# ===============================
+def process_prediction_results(results):
+    """Process YOLO prediction results and return verdict and confidence"""
+    if results and results[0].boxes is not None and len(results[0].boxes) > 0:
+        pred_class = results[0].names[int(results[0].boxes.cls[0])]
+        confidence = float(results[0].boxes.conf[0])
+        return True, pred_class, confidence
+    return False, None, None
 
 # ===============================
 # Halaman Utama
@@ -225,10 +236,8 @@ def api_conjunctiva():
             results = models["anedet"](temp_path)
             
             # Process results
-            if results and results[0].boxes is not None and len(results[0].boxes) > 0:
-                pred_class = results[0].names[int(results[0].boxes.cls[0])]
-                confidence = float(results[0].boxes.conf[0])
-                
+            has_detection, pred_class, confidence = process_prediction_results(results)
+            if has_detection:
                 return jsonify({
                     "verdict": pred_class,
                     "confidence": confidence
@@ -281,10 +290,8 @@ def api_tongue():
             results = models["diadet"](temp_path)
             
             # Process results
-            if results and results[0].boxes is not None and len(results[0].boxes) > 0:
-                pred_class = results[0].names[int(results[0].boxes.cls[0])]
-                confidence = float(results[0].boxes.conf[0])
-                
+            has_detection, pred_class, confidence = process_prediction_results(results)
+            if has_detection:
                 return jsonify({
                     "verdict": pred_class,
                     "confidence": confidence
